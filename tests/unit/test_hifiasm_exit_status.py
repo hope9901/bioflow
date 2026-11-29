@@ -46,9 +46,18 @@ def test_successful_hifiasm_still_produces_assembly_fasta(tmp_path):
     # The fake writes a one-segment GFA the way hifiasm names it (-o <prefix>).
     proc = _run_with_fake_hifiasm(
         tmp_path,
-        'prefix="$2"\n'
+        'while [ "$1" != "-o" ]; do shift; done; prefix="$2"\n'
         'printf "S\\tptg000001l\\tACGT\\n" > "${prefix}.bp.p_ctg.gfa"\n',
     )
     assert proc.returncode == 0, proc.stderr
     fasta = (tmp_path / "out" / "assembly.fasta").read_text()
     assert fasta == ">ptg000001l\nACGT\n"
+
+
+def test_hifiasm_ignores_bin_files_left_by_a_failed_attempt():
+    # Retries reuse out_dir; without -i hifiasm would load a dead attempt's
+    # truncated asm.ec.bin / asm.ovlp.*.bin and fail the same way again.
+    cmd = assemble_hifiasm.func(None, Path("/reads.fastq.gz"), out_dir=Path("/out"))
+    hifiasm_argv = cmd.split("&&", 1)[0].split()
+    assert hifiasm_argv[0] == "hifiasm"
+    assert "-i" in hifiasm_argv

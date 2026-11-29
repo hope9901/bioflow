@@ -57,9 +57,15 @@ def assemble_hifiasm(qc, long_reads: Path, *, out_dir):
     segfault — anything that dies without printing) surfaced only as "awk:
     asm.bp.p_ctg.gfa: No such file or directory", and the real exit code
     was lost.
+
+    ``-i`` makes every attempt start clean.  hifiasm saves its corrected reads
+    and overlaps as ``asm.ec.bin`` / ``asm.ovlp.*.bin`` and, by default,
+    *loads* them when they exist.  A retry runs in the same ``out_dir``, so a
+    first attempt that died part-way left truncated ``.bin`` files that every
+    retry then read back — the retries could never succeed.
     """
     return (
-        f"hifiasm -o {out_dir}/asm -t 16 {long_reads} && "
+        f"hifiasm -i -o {out_dir}/asm -t 16 {long_reads} && "
         f"awk '/^S/{{print \">\"$2\"\\n\"$3}}' "
         f"{out_dir}/asm.bp.p_ctg.gfa > {out_dir}/assembly.fasta"
     )

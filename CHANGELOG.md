@@ -28,6 +28,14 @@ lost.  The commands are now chained with `&&`, so a crash or OOM kill
 surfaces as hifiasm's exit code (e.g. 137) and awk no longer runs on a
 missing file.
 
+### Fixed — hifiasm retries no longer reload a failed attempt's files
+The stage retries up to twice in the same `out_dir`, but hifiasm by default
+*loads* the corrected reads / overlaps it saved there (`asm.ec.bin`,
+`asm.ovlp.*.bin`).  A first attempt that died part-way left truncated files
+that each retry read back, so all three attempts failed the same way (nightly
+of 2026-11-23 and 2026-11-28).  hifiasm now runs with `-i` (ignore saved
+files), so each attempt starts clean.
+
 ### Fixed — a transient registry error no longer fails a stage as "No such image"
 When a stage's image wasn't present locally, the Docker backend let
 `containers.run` pull it.  docker-py's `images.pull` discards the pull stream,
