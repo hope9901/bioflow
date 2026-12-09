@@ -14,6 +14,11 @@ ship bug fixes only.  Breaking changes to the documented public API
 
 ## [Unreleased]
 
+### Changed — conda recipe points at the 0.4.1 sdist
+`conda-recipe/meta.yaml` was still at 0.3.1.  It now names 0.4.1 with the
+published sdist's sha256 (checked against a fresh download of the recipe's
+`source.url`); its run requirements already match `pyproject.toml`.
+
 ## [0.4.1] — 2026-12-09
 
 A patch release: bug fixes found by the nightly runs after 0.4.0.
