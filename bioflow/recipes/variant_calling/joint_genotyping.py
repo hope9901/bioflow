@@ -92,7 +92,7 @@ def align_one(sample_id: str, clean, reference: Path, *, out_dir):
     mulled image carries bwa + samtools so the sort/index chain works.
     """
     return (
-        f"bash -c '"
+        f"bash -c 'set -o pipefail; "
         f"bwa mem -t 8 -R \"@RG\\tID:{sample_id}\\tSM:{sample_id}\\tPL:ILLUMINA\" "
         f"{reference} "
         f"{clean.out_dir}/{sample_id}_R1.clean.fq.gz "
@@ -204,7 +204,7 @@ def glnexus_to_vcf(glnexus, *, out_dir):
     unchanged whichever caller ran.
     """
     return (
-        f"bash -c '"
+        f"bash -c 'set -o pipefail; "
         f"bcftools view {glnexus.out_dir}/cohort.bcf | bgzip -c "
         f"> {out_dir}/cohort.vcf.gz && "
         f"bcftools index -t {out_dir}/cohort.vcf.gz'"

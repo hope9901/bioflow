@@ -81,7 +81,7 @@ def align(clean, reference: Path, sample_id: str, *, out_dir):
     works.
     """
     return (
-        f"bash -c '"
+        f"bash -c 'set -o pipefail; "
         f"bwa mem -t 8 -R \"@RG\\tID:{sample_id}\\tSM:{sample_id}\\tPL:ILLUMINA\" "
         f"{reference} {clean.out_dir}/clean_R1.fq.gz {clean.out_dir}/clean_R2.fq.gz "
         f"| samtools sort -@ 8 -o {out_dir}/{sample_id}.bam - && "

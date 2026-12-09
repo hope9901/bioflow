@@ -73,7 +73,7 @@ def align_bwa(clean, bwa_index: Path, sample_id: str, *, out_dir):
     FASTA prefix produced by ``bwa index``.
     """
     return (
-        f"bash -c '"
+        f"bash -c 'set -o pipefail; "
         f"R1=$(ls {clean.out_dir}/*_val_1.fq.gz | head -1) && "
         f"R2=$(ls {clean.out_dir}/*_val_2.fq.gz | head -1) && "
         f"bwa mem -t 8 -R \"@RG\\tID:{sample_id}\\tSM:{sample_id}\\tPL:ILLUMINA\" "
