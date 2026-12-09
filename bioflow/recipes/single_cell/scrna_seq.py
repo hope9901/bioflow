@@ -62,11 +62,16 @@ def kb_ref(genome: Path, gtf: Path, *, out_dir):
     which needs a prebuilt multi-GB STAR index — the kb path runs from a plain
     reference.  ``--tmp`` is required: ``kb`` otherwise makes a ``tmp/`` in the
     CWD and aborts if one exists.
+
+    The trailing ``test -s`` checks are load-bearing: kb-python 0.28.2 logs an
+    exception and still exits 0 when a subcommand fails, so without them a
+    failed ``kb ref`` would be recorded (and cached) as a success.
     """
     return (
         f"kb ref --tmp {out_dir}/kbtmp "
         f"-i {out_dir}/index.idx -g {out_dir}/t2g.txt -f1 {out_dir}/cdna.fa "
-        f"{genome} {gtf}"
+        f"{genome} {gtf} && "
+        f"test -s {out_dir}/index.idx && test -s {out_dir}/t2g.txt"
     )
 
 
@@ -81,12 +86,16 @@ def kb_count(r1: Path, r2: Path, kbref, whitelist: Path, *, out_dir,
     10x v3): ``0,0,CB : 0,CB,CB+UMI : 1,0,0`` (barcode & UMI in R1, cDNA in R2).
     Scanpy reads the resulting ``cells_x_genes.mtx`` directly (already cells×
     genes), so ``scanpy_analyze`` handles it alongside STARsolo's matrix.
+
+    As in ``kb_ref``, the trailing ``test -s`` turns kb's exit-0-on-error into
+    a stage failure instead of a cached "success" with no matrix.
     """
     tech = f"0,0,{cb_len}:0,{cb_len},{cb_len + umi_len}:1,0,0"
     return (
         f"kb count --tmp {out_dir}/kbtmp "
         f"-i {kbref.out_dir}/index.idx -g {kbref.out_dir}/t2g.txt "
-        f"-x {tech} -w {whitelist} -o {out_dir} {r1} {r2}"
+        f"-x {tech} -w {whitelist} -o {out_dir} {r1} {r2} && "
+        f"test -s {out_dir}/counts_unfiltered/cells_x_genes.mtx"
     )
 
 
