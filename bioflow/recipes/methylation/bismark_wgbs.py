@@ -72,7 +72,7 @@ def bismark_prep(genome: Path, aligner: str = "bowtie2", *, out_dir):
 
 @stage(image="quay.io/biocontainers/bismark:0.25.1--hdfd78af_0",
        cpu=8, ram_gb=32, depends_on=(trim, bismark_prep),
-       retry=2, retry_with={"ram_gb": "2x"})
+       retry=2)
 def bismark_align(clean, bismark_genome: Path, sample_id: str,
                   aligner: str = "bowtie2", *, out_dir):
     """Bismark bisulfite alignment + methylation extractor.

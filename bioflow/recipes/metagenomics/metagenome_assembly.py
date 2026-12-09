@@ -36,7 +36,7 @@ def qc_trim(r1: Path, r2: Path, *, out_dir):
 
 @stage(image="quay.io/biocontainers/megahit:1.2.9--h2e03b76_1",
        cpu=16, ram_gb=64, depends_on=qc_trim,
-       retry=2, retry_with={"ram_gb": "2x"})
+       retry=2)
 def assemble(clean, *, out_dir):
     """MEGAHIT metagenome assembly."""
     return (

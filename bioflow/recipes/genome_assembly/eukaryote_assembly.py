@@ -34,7 +34,7 @@ def read_qc(long_reads: Path, *, out_dir):
 
 @stage(image="quay.io/biocontainers/flye:2.9.6--py313h7fbb527_1",
        cpu=16, ram_gb=64, depends_on=read_qc,
-       retry=2, retry_with={"ram_gb": "2x"})
+       retry=2)
 def assemble(qc, long_reads: Path, *, out_dir, read_mode: str = "--nano-hq"):
     """Flye long-read assembly. ``read_mode`` is --nano-hq / --pacbio-hifi."""
     return (
@@ -45,7 +45,7 @@ def assemble(qc, long_reads: Path, *, out_dir, read_mode: str = "--nano-hq"):
 
 @stage(image="quay.io/biocontainers/hifiasm:0.25.0--h5ca1c30_0",
        cpu=16, ram_gb=64, depends_on=read_qc,
-       retry=2, retry_with={"ram_gb": "2x"})
+       retry=2)
 def assemble_hifiasm(qc, long_reads: Path, *, out_dir):
     """hifiasm HiFi assembly (``--set assembler=hifiasm``).
 

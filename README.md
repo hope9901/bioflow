@@ -192,8 +192,8 @@ bioflow recipe run pangenome --taxon Pectobacterium --dry-run
 | `joint_genotyping`      | Variant calling | per-sample GVCF → CombineGVCFs/GLnexus → GenotypeGVCFs → hard-filter → SnpEff (cohort) |
 
 Recipes use input-hash caching automatically — a second run with the
-same inputs returns in seconds.  Failed stages retry with bumped
-resources where configured (e.g. CAFE5 → 2× RAM).
+same inputs returns in seconds.  Stages that declare `retry=N` are re-run
+from a clean output directory when they fail.
 
 ---
 

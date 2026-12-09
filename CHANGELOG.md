@@ -18,6 +18,18 @@ ship bug fixes only.  Breaking changes to the documented public API
 
 A patch release: bug fixes found by the nightly runs after 0.4.0.
 
+### Removed — `@stage(retry_with=...)` resource bumps ("2x RAM" retries)
+The Docker backend clamps every stage's cpu/RAM to the host (RAM to 90 % of
+it), so a stage that asked for more than the host has — every
+`retry_with={"ram_gb": "2x"}` user in the recipes on a typical machine — ran
+its "doubled" retries with the same limit as the attempt that failed.  The
+feature is removed: all 16 recipe uses are gone and retries run with the
+stage's declared resources (from a clean output directory, see below).
+`retry_with=` is still *accepted* so existing `@stage` code keeps working, but
+it is ignored with a `DeprecationWarning`; it will be dropped from the
+signature at the next major version.  Raise `cpu` / `ram_gb` on the stage
+instead.
+
 ### Fixed — a failing tool in a data pipe no longer yields a "successful" stage
 Six stages pipe one tool into another inside `bash -c` without `pipefail`
 (`bwa mem | samtools sort` in atac_seq / chip_seq / germline_variants /

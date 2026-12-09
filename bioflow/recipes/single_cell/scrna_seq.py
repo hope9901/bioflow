@@ -31,7 +31,7 @@ from bioflow.recipes import choice, register
 # ── Stages ───────────────────────────────────────────────────────────────────
 
 @stage(image="quay.io/biocontainers/star:2.7.11b--h43eeafb_0",
-       cpu=16, ram_gb=64, retry=2, retry_with={"ram_gb": "2x"})
+       cpu=16, ram_gb=64, retry=2)
 def starsolo(r1: Path, r2: Path, star_index: Path, whitelist: Path,
              *, out_dir,
              cb_len: int = 16, umi_len: int = 12):
@@ -77,7 +77,7 @@ def kb_ref(genome: Path, gtf: Path, *, out_dir):
 
 @stage(image="quay.io/biocontainers/kb-python:0.28.2--pyhdfd78af_2",
        cpu=8, ram_gb=16, depends_on=kb_ref,
-       retry=2, retry_with={"ram_gb": "2x"})
+       retry=2)
 def kb_count(r1: Path, r2: Path, kbref, whitelist: Path, *, out_dir,
              cb_len: int = 16, umi_len: int = 12):
     """kallisto|bustools count → a ``counts_unfiltered`` cells×genes matrix.

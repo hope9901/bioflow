@@ -91,7 +91,7 @@ def align(clean, reference: Path, sample_id: str, *, out_dir):
 
 @stage(image="quay.io/biocontainers/gatk4:4.6.2.0--py310hdfd78af_1",
        cpu=8, ram_gb=32, depends_on=align,
-       retry=2, retry_with={"ram_gb": "2x"})
+       retry=2)
 def call_variants(aln, reference: Path, sample_id: str, *, out_dir):
     """GATK MarkDuplicates + HaplotypeCaller.
 
@@ -114,7 +114,7 @@ def call_variants(aln, reference: Path, sample_id: str, *, out_dir):
 
 @stage(image="google/deepvariant:1.10.0",
        cpu=8, ram_gb=32, depends_on=align,
-       retry=2, retry_with={"ram_gb": "2x"})
+       retry=2)
 def call_variants_deepvariant(aln, reference: Path, sample_id: str, *, out_dir,
                               model_type: str = "WGS"):
     """DeepVariant calling (``--set caller=deepvariant``).

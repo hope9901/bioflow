@@ -5,7 +5,6 @@ import pytest
 
 from bioflow import MockBackend, set_backend, set_workspace, stage
 from bioflow.core.runner import CommandResult
-from bioflow.sdk import _bump_resources
 
 
 @pytest.fixture(autouse=True)
@@ -14,44 +13,6 @@ def _isolated_runtime(tmp_path):
     backend = MockBackend()
     set_backend(backend)
     yield backend
-
-
-# ---------------------------------------------------------------------------
-# _bump_resources unit
-# ---------------------------------------------------------------------------
-
-class TestBumpResources:
-
-    def test_no_recipe_no_change(self):
-        cpu, ram = _bump_resources(4, 8.0, {})
-        assert (cpu, ram) == (4, 8.0)
-
-    def test_multiplier_string(self):
-        cpu, ram = _bump_resources(4, 8.0, {"ram_gb": "2x"})
-        assert cpu == 4
-        assert ram == 16.0
-
-    def test_multiplier_uppercase_x(self):
-        cpu, ram = _bump_resources(4, 8.0, {"ram_gb": "1.5X"})
-        assert ram == 12.0
-
-    def test_absolute_override(self):
-        cpu, ram = _bump_resources(2, 4.0, {"cpu": 8, "ram_gb": 16.0})
-        assert (cpu, ram) == (8, 16.0)
-
-    def test_cpu_minimum_one(self):
-        cpu, _ = _bump_resources(2, 4.0, {"cpu": "0.1x"})
-        assert cpu >= 1
-
-    def test_unknown_key_ignored(self):
-        cpu, ram = _bump_resources(4, 8.0, {"disk_gb": "2x"})
-        # Unrecognised keys are warned about but don't crash
-        assert (cpu, ram) == (4, 8.0)
-
-    def test_invalid_value_falls_through(self):
-        cpu, ram = _bump_resources(4, 8.0, {"ram_gb": "garbage"})
-        # Bad value is logged, original kept
-        assert (cpu, ram) == (4, 8.0)
 
 
 # ---------------------------------------------------------------------------
@@ -124,10 +85,10 @@ class TestStageRetry:
 
 
 # ---------------------------------------------------------------------------
-# Resource bumping per attempt
+# Retries keep the declared resources (``retry_with`` was removed in 0.4.1)
 # ---------------------------------------------------------------------------
 
-class TestResourceBumpDuringRetry:
+class TestRetryResources:
 
     def _record_resources_backend(self, fail_first_n=2):
         """Backend that captures cpu/ram_gb for each call and fails N times."""
@@ -141,35 +102,7 @@ class TestResourceBumpDuringRetry:
                 return CommandResult(exit_code=0)
         return Recorder()
 
-    def test_ram_doubled_each_retry(self):
-        be = self._record_resources_backend(fail_first_n=2)
-        set_backend(be)
-
-        @stage(image="x:1", cache=False,
-               cpu=2, ram_gb=4.0,
-               retry=3, retry_with={"ram_gb": "2x"})
-        def s(x): return f"echo {x}"
-
-        s("a")
-        # First call: 4 GB; second: 8 GB; third: 16 GB
-        rams = [c[1] for c in be.calls]
-        assert rams == [4.0, 8.0, 16.0]
-
-    def test_cpu_absolute_override(self):
-        be = self._record_resources_backend(fail_first_n=1)
-        set_backend(be)
-
-        @stage(image="x:1", cache=False,
-               cpu=2, ram_gb=4.0,
-               retry=2, retry_with={"cpu": 16})
-        def s(x): return f"echo {x}"
-
-        s("a")
-        cpus = [c[0] for c in be.calls]
-        assert cpus[0] == 2
-        assert cpus[1] == 16
-
-    def test_no_bump_without_retry_with(self):
+    def test_retries_use_the_declared_resources(self):
         be = self._record_resources_backend(fail_first_n=1)
         set_backend(be)
 
@@ -178,8 +111,27 @@ class TestResourceBumpDuringRetry:
         def s(x): return f"echo {x}"
 
         s("a")
-        rams = [c[1] for c in be.calls]
-        assert rams == [4.0, 4.0]
+        assert be.calls == [(2, 4.0), (2, 4.0)]
+
+    def test_retry_with_is_ignored_with_a_deprecation_warning(self):
+        be = self._record_resources_backend(fail_first_n=2)
+        set_backend(be)
+
+        with pytest.warns(DeprecationWarning, match="retry_with"):
+            @stage(image="x:1", cache=False,
+                   cpu=2, ram_gb=4.0,
+                   retry=3, retry_with={"ram_gb": "2x", "cpu": 16})
+            def s(x): return f"echo {x}"
+
+        assert s("a").ok
+        # No bumping: every attempt keeps cpu=2, ram_gb=4.0.
+        assert be.calls == [(2, 4.0)] * 3
+
+    def test_no_warning_without_retry_with(self, recwarn):
+        @stage(image="x:1", cache=False, retry=2)
+        def s(x): return f"echo {x}"
+
+        assert not [w for w in recwarn if issubclass(w.category, DeprecationWarning)]
 
 
 # ---------------------------------------------------------------------------
