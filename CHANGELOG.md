@@ -14,9 +14,34 @@ ship bug fixes only.  Breaking changes to the documented public API
 
 ## [Unreleased]
 
-## [0.4.1] — 2026-11-23
+## [0.4.1] — 2026-12-09
 
 A patch release: bug fixes found by the nightly runs after 0.4.0.
+
+### Fixed — a failing tool in a data pipe no longer yields a "successful" stage
+Six stages pipe one tool into another inside `bash -c` without `pipefail`
+(`bwa mem | samtools sort` in atac_seq / chip_seq / germline_variants /
+joint_genotyping, `minimap2 | samtools sort` in metagenome_assembly,
+`bcftools view | bgzip` in joint_genotyping).  The stage's status was the last
+command's, so a producer that died part-way still left a truncated BAM/VCF
+recorded — and cached — as a success.  They now run under `set -o pipefail`,
+and a unit test fails on any new `bash -c` data pipe without it.
+
+### Fixed — every stage attempt starts from an empty output directory
+Retries, and a rerun after a failed run (same cache key, no completion
+marker), reused the output directory exactly as the failed attempt left it.
+Tools that resume from or refuse existing state then failed identically on
+every attempt: hifiasm reloaded its truncated `asm.*.bin`, and kb-python
+refuses to start when its `--tmp` directory exists — which an OOM kill leaves
+behind, so scrna_seq's `kb_count` "2x RAM" retries could never succeed.  The
+directory is now emptied before each attempt and the command re-rendered, so
+helper files a stage writes there are recreated.  Completed (cached) results
+are not touched.
+
+### Fixed — kb stages that fail no longer pass as successful
+kb-python 0.28.2 logs an exception and still exits 0 when `kb ref` or
+`kb count` fails, so the stage was recorded and cached as a success with no
+output.  Both now check that the file the next stage reads was written.
 
 ### Fixed — a hifiasm failure is reported with hifiasm's own exit code
 `eukaryote_assembly`'s `assemble_hifiasm` stage ran `hifiasm` and the
