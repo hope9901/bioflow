@@ -1,5 +1,5 @@
 {% set name = "bioflowkit" %}
-{% set version = "0.3.1" %}
+{% set version = "0.4.1" %}
 
 # Bioconda recipe for bioflow (PyPI distribution name: bioflowkit).
 #
@@ -10,8 +10,10 @@
 # Submission: this file is the recipe that goes to
 # https://github.com/bioconda/bioconda-recipes under
 # recipes/bioflowkit/meta.yaml.  See docs/MAINTAINER.md (Part 7) for the
-# full submission walkthrough.  The sha256 below must be filled in from
-# the real PyPI sdist once bioflowkit is published there.
+# full submission walkthrough.  On every release, bump `version` and set
+# `sha256` to the published PyPI sdist's digest (pypi.org/pypi/bioflowkit/
+# <version>/json → urls[sdist].digests.sha256), then verify it with
+# `sha256sum` on the file this `source.url` downloads.
 
 package:
   name: {{ name }}
@@ -19,7 +21,7 @@ package:
 
 source:
   url: https://pypi.org/packages/source/{{ name[0] }}/{{ name }}/{{ name }}-{{ version }}.tar.gz
-  sha256: 8a734662fa769168a0d2e5c6f36e4444d8e5c9cd20ed0c5f344ac1126ab32ee6
+  sha256: 834dc6dc27028d13118e0ef4f253cab7b2f01514a3d71af34288dc957afe8133
 
 build:
   noarch: python
