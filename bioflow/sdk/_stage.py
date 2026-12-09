@@ -42,6 +42,22 @@ from bioflow.sdk._runtime import (
 log = get_logger()
 
 
+def _reset_out_dir(out_dir: Path) -> None:
+    """Ensure *out_dir* exists and is empty (its contents are a dead attempt's)."""
+    import shutil
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    leftovers = list(out_dir.iterdir())
+    if not leftovers:
+        return
+    log.info(f"clearing {len(leftovers)} leftover item(s) from {out_dir.name}")
+    for p in leftovers:
+        if p.is_dir() and not p.is_symlink():
+            shutil.rmtree(p)
+        else:
+            p.unlink()
+
+
 def _coerce_scalar(v: Any) -> Any:
     """Coerce a string override value to int/float when it clearly is one;
     leave everything else (incl. comma lists like ``21,33,55``) as text."""
@@ -191,28 +207,41 @@ class Stage:
         else:
             run_id = _next_run_id()
             out_dir = workspace / f"{self.name}_{run_id:04d}"
-        out_dir.mkdir(parents=True, exist_ok=True)
+        # Every attempt starts from an empty out_dir.  A cache-keyed out_dir
+        # with no sentinel holds whatever an earlier, failed run left behind,
+        # and retries reuse the same directory — tools that resume from or
+        # refuse existing state then fail the same way on every attempt
+        # (hifiasm reloads its truncated asm.*.bin; kb refuses an existing
+        # --tmp dir).  Nothing of value is lost: a successful run is marked
+        # by the sentinel and returned above as a cache hit.
+        _reset_out_dir(out_dir)
 
         # Inject out_dir as a keyword if the function accepts it
         sig = inspect.signature(self.func)
         if "out_dir" in sig.parameters:
             kwargs = {**kwargs, "out_dir": out_dir}
 
-        command = self.func(*args, **kwargs)
-        if not isinstance(command, str):
-            raise TypeError(
-                f"@stage function {self.func.__name__!r} must return a "
-                f"shell command string; got {type(command).__name__}"
-            )
+        def _render() -> tuple[str, dict[str, str]]:
+            # Rendered per attempt: some stage functions write helper files
+            # (scripts, input lists) into out_dir, which a retry's reset
+            # removes, so the command is rebuilt after each reset.
+            command = self.func(*args, **kwargs)
+            if not isinstance(command, str):
+                raise TypeError(
+                    f"@stage function {self.func.__name__!r} must return a "
+                    f"shell command string; got {type(command).__name__}"
+                )
 
-        # External inputs (files / dirs outside the workspace) need their
-        # own bind mounts and path rewrites — the workspace translator
-        # below only touches paths under the workspace.
-        ext_mounts, ext_translation = _collect_external_mounts(
-            args, kwargs, workspace,
-        )
-        command = _apply_external_translation(command, ext_translation)
-        translated = _translate_command(command, workspace)
+            # External inputs (files / dirs outside the workspace) need their
+            # own bind mounts and path rewrites — the workspace translator
+            # below only touches paths under the workspace.
+            ext_mounts, ext_translation = _collect_external_mounts(
+                args, kwargs, workspace,
+            )
+            command = _apply_external_translation(command, ext_translation)
+            return _translate_command(command, workspace), ext_mounts
+
+        translated, ext_mounts = _render()
 
         backend = _get_backend()
 
@@ -242,6 +271,8 @@ class Stage:
                     f"RETRY stage={self.name}  attempt={attempt}/{max_attempts}"
                     f"  cpu={cur_cpu}  ram_gb={cur_ram}"
                 )
+                _reset_out_dir(out_dir)
+                translated, ext_mounts = _render()
 
             log.info(
                 f"RUN  stage={self.name}  image={self.image}  "
