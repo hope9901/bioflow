@@ -48,7 +48,7 @@ def mafft_one(gene_fasta: Path, *, out_dir):
     image="staphb/iqtree2:2.4.0",
     cpu=4, ram_gb=8,
     depends_on=mafft_one,
-    retry=1, retry_with={"ram_gb": "2x"},
+    retry=1,
 )
 def run_iqtree(supermatrix: Path, *, out_dir,
                model: str = "GTR+G", bootstrap: int = 1000):

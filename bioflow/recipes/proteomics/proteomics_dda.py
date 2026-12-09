@@ -64,7 +64,7 @@ def msconvert(raw_dir: Path, *, out_dir):
 
 @stage(image="quay.io/biocontainers/comet-ms:2026011--h9ee0642_0",
        cpu=8, ram_gb=16, depends_on=msconvert,
-       retry=2, retry_with={"ram_gb": "2x"})
+       retry=2)
 def comet_search(mzml, comet_params: Path, fasta_db: Path, *, out_dir):
     """Comet: database search, mzML + FASTA → Percolator input (``.pin``).
 
@@ -117,7 +117,7 @@ def percolator_fdr(search, *, out_dir, fdr_threshold: float = 0.01):
 
 @stage(image="quay.io/biocontainers/msgf_plus:2024.03.26--hdfd78af_0",
        cpu=8, ram_gb=16, depends_on=msconvert,
-       retry=2, retry_with={"ram_gb": "2x"})
+       retry=2)
 def msgf_search(mzml, fasta_db: Path, *, out_dir, instrument: int = 0):
     """MS-GF+ database search (``--set search=msgf``) → mzIdentML.
 

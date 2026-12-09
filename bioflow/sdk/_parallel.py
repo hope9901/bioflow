@@ -1,8 +1,6 @@
-"""Concurrency helpers — worker-count resolution, progress bar, retry bumps.
+"""Concurrency helpers — worker-count resolution and progress bar.
 
-Shared by ``Stage.map``/``starmap``/``imap_unordered`` and by
-``Stage._run_once`` (which consults :func:`_bump_resources` between
-retries).
+Shared by ``Stage.map``/``starmap``/``imap_unordered``.
 """
 from __future__ import annotations
 
@@ -93,48 +91,9 @@ class _AnsiProgress:
                     )
 
 
-def _bump_resources(
-    cpu: int, ram_gb: float, recipe: dict,
-) -> tuple[int, float]:
-    """Apply ``retry_with`` directives to one (cpu, ram_gb) pair.
-
-    Each value can be:
-      * a string ending in 'x' / 'X'  → multiplier (e.g. ``"2x"``)
-      * a numeric int / float         → absolute override
-      * anything else                 → ignored with a warning
-    """
-    new_cpu = cpu
-    new_ram = ram_gb
-    for key, val in (recipe or {}).items():
-        if key not in ("cpu", "ram_gb"):
-            log.warning(f"retry_with: ignoring unknown key {key!r}")
-            continue
-        try:
-            if isinstance(val, str) and val.lower().endswith("x"):
-                mult = float(val[:-1])
-                if key == "cpu":
-                    new_cpu = max(1, int(cpu * mult))
-                else:
-                    new_ram = ram_gb * mult
-            elif isinstance(val, (int, float)):
-                if key == "cpu":
-                    new_cpu = max(1, int(val))
-                else:
-                    new_ram = float(val)
-            else:
-                log.warning(
-                    f"retry_with[{key}]: invalid value {val!r}; "
-                    "expected int / float or 'Nx' string"
-                )
-        except (TypeError, ValueError) as exc:
-            log.warning(f"retry_with[{key}]: {exc}; leaving unchanged")
-    return new_cpu, new_ram
-
-
 __all__ = [
     "_AnsiProgress",
     "_ProgressCallback",
-    "_bump_resources",
     "_resolve_parallel",
 ]
 

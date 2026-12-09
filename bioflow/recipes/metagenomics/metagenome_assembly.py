@@ -36,7 +36,7 @@ def qc_trim(r1: Path, r2: Path, *, out_dir):
 
 @stage(image="quay.io/biocontainers/megahit:1.2.9--h2e03b76_1",
        cpu=16, ram_gb=64, depends_on=qc_trim,
-       retry=2, retry_with={"ram_gb": "2x"})
+       retry=2)
 def assemble(clean, *, out_dir):
     """MEGAHIT metagenome assembly."""
     return (
@@ -60,7 +60,7 @@ def map_back(asm, clean, *, out_dir):
     """
     contigs = f"{asm.out_dir}/megahit/final.contigs.fa"
     return (
-        f"bash -c '"
+        f"bash -c 'set -o pipefail; "
         f"minimap2 -ax sr -t 16 {contigs} "
         f"{clean.out_dir}/clean_R1.fq.gz {clean.out_dir}/clean_R2.fq.gz "
         f"| samtools sort -@ 16 -o {out_dir}/mapped.bam - && "

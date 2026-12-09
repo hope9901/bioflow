@@ -68,7 +68,6 @@ from bioflow.sdk._hashing import (  # noqa: F401
 # Parallel helpers (private, used by tests)
 from bioflow.sdk._parallel import (  # noqa: F401
     _AnsiProgress,
-    _bump_resources,
     _resolve_parallel,
 )
 

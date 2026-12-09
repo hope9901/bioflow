@@ -9,7 +9,7 @@ import functools
 import inspect
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional, Union, cast
 
@@ -21,7 +21,6 @@ from bioflow.sdk._concurrent import active_scheduler
 from bioflow.sdk._hashing import _compute_cache_key
 from bioflow.sdk._parallel import (
     _AnsiProgress,
-    _bump_resources,
     _ProgressCallback,
     _resolve_parallel,
 )
@@ -40,6 +39,22 @@ from bioflow.sdk._runtime import (
 )
 
 log = get_logger()
+
+
+def _reset_out_dir(out_dir: Path) -> None:
+    """Ensure *out_dir* exists and is empty (its contents are a dead attempt's)."""
+    import shutil
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    leftovers = list(out_dir.iterdir())
+    if not leftovers:
+        return
+    log.info(f"clearing {len(leftovers)} leftover item(s) from {out_dir.name}")
+    for p in leftovers:
+        if p.is_dir() and not p.is_symlink():
+            shutil.rmtree(p)
+        else:
+            p.unlink()
 
 
 def _coerce_scalar(v: Any) -> Any:
@@ -121,13 +136,6 @@ class Stage:
     ``retry=0`` (default) means no retries — fail-fast.  ``retry=3``
     runs the stage up to 4 times total."""
 
-    retry_with: dict = field(default_factory=dict)
-    """Per-attempt resource bumps.  Supports the syntax ``"2x"`` for a
-    multiplier or a numeric absolute.  Currently understood keys:
-    ``cpu``, ``ram_gb``.  Example: ``retry_with={"ram_gb": "2x"}`` makes
-    every retry double the RAM allocated to the container — useful when
-    the failure mode is OOM.  Untouched if ``retry == 0``."""
-
     # ------------------------------------------------------------------
     # Single-call execution
     # ------------------------------------------------------------------
@@ -191,28 +199,41 @@ class Stage:
         else:
             run_id = _next_run_id()
             out_dir = workspace / f"{self.name}_{run_id:04d}"
-        out_dir.mkdir(parents=True, exist_ok=True)
+        # Every attempt starts from an empty out_dir.  A cache-keyed out_dir
+        # with no sentinel holds whatever an earlier, failed run left behind,
+        # and retries reuse the same directory — tools that resume from or
+        # refuse existing state then fail the same way on every attempt
+        # (hifiasm reloads its truncated asm.*.bin; kb refuses an existing
+        # --tmp dir).  Nothing of value is lost: a successful run is marked
+        # by the sentinel and returned above as a cache hit.
+        _reset_out_dir(out_dir)
 
         # Inject out_dir as a keyword if the function accepts it
         sig = inspect.signature(self.func)
         if "out_dir" in sig.parameters:
             kwargs = {**kwargs, "out_dir": out_dir}
 
-        command = self.func(*args, **kwargs)
-        if not isinstance(command, str):
-            raise TypeError(
-                f"@stage function {self.func.__name__!r} must return a "
-                f"shell command string; got {type(command).__name__}"
-            )
+        def _render() -> tuple[str, dict[str, str]]:
+            # Rendered per attempt: some stage functions write helper files
+            # (scripts, input lists) into out_dir, which a retry's reset
+            # removes, so the command is rebuilt after each reset.
+            command = self.func(*args, **kwargs)
+            if not isinstance(command, str):
+                raise TypeError(
+                    f"@stage function {self.func.__name__!r} must return a "
+                    f"shell command string; got {type(command).__name__}"
+                )
 
-        # External inputs (files / dirs outside the workspace) need their
-        # own bind mounts and path rewrites — the workspace translator
-        # below only touches paths under the workspace.
-        ext_mounts, ext_translation = _collect_external_mounts(
-            args, kwargs, workspace,
-        )
-        command = _apply_external_translation(command, ext_translation)
-        translated = _translate_command(command, workspace)
+            # External inputs (files / dirs outside the workspace) need their
+            # own bind mounts and path rewrites — the workspace translator
+            # below only touches paths under the workspace.
+            ext_mounts, ext_translation = _collect_external_mounts(
+                args, kwargs, workspace,
+            )
+            command = _apply_external_translation(command, ext_translation)
+            return _translate_command(command, workspace), ext_mounts
+
+        translated, ext_mounts = _render()
 
         backend = _get_backend()
 
@@ -227,21 +248,22 @@ class Stage:
 
         max_attempts = 1 + max(0, int(self.retry))
 
-        # Resource bumping per attempt — each retry can multiply or
-        # override cpu / ram_gb according to retry_with.
+        # Every attempt runs with the stage's declared resources.  (Per-retry
+        # resource bumps — ``retry_with`` — were removed in 0.4.1: the backend
+        # clamps cpu/ram to the host, so a "2x RAM" retry ran with the same
+        # limit as the attempt that failed.)
         cur_cpu = self.cpu
         cur_ram = self.ram_gb
         result: Optional[CommandResult] = None
 
         for attempt in range(1, max_attempts + 1):
             if attempt > 1:
-                cur_cpu, cur_ram = _bump_resources(
-                    cur_cpu, cur_ram, self.retry_with,
-                )
                 log.warning(
                     f"RETRY stage={self.name}  attempt={attempt}/{max_attempts}"
                     f"  cpu={cur_cpu}  ram_gb={cur_ram}"
                 )
+                _reset_out_dir(out_dir)
+                translated, ext_mounts = _render()
 
             log.info(
                 f"RUN  stage={self.name}  image={self.image}  "
@@ -570,7 +592,7 @@ def stage(
     cache: bool = True,
     depends_on: Optional[Union[Stage, Iterable[Stage]]] = None,
     retry: int = 0,
-    retry_with: Optional[dict] = None,
+    retry_with: Optional[dict] = None,   # removed in 0.4.1; accepted + ignored
 ) -> Callable[[Callable[..., str]], Stage]:
     """Decorator: wrap a command-builder function into a :class:`Stage`.
 
@@ -604,6 +626,18 @@ def stage(
     ...     return f"prokka --outdir {out_dir} {genome_fna}"
     """
 
+    if retry_with:
+        import warnings
+
+        warnings.warn(
+            "@stage(retry_with=...) was removed in bioflow 0.4.1 and is ignored: "
+            "resources are clamped to the host, so a bumped retry ran with the "
+            "same limits as the attempt that failed.  Raise cpu/ram_gb on the "
+            "stage instead; retries still run (with a clean out_dir).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+
     def decorator(func: Callable[..., str]) -> Stage:
         # Normalise depends_on → tuple[Stage, ...]
         if depends_on is None:
@@ -629,7 +663,6 @@ def stage(
             cache=cache,
             depends_on=deps,
             retry=int(retry),
-            retry_with=dict(retry_with or {}),
         )
         # Make the Stage object look reasonably like the original function
         functools.update_wrapper(s, func, updated=())

@@ -137,7 +137,7 @@ run([annotate, pangenome], inputs={"genome_fna": genomes})
 | Phase 1D Stage chaining 분리 | ✅ | `@pipeline` + `depends_on` |
 | Phase 2E Auto-report | ✅ | `bioflow.Report` 누적 builder |
 | Phase 2F 운영 함정 흡수 | ✅ | `bioflow.io` (CRLF/UTF-8/HTTP-414/retry) |
-| Phase 2G 재시도 / fault tolerance | ✅ | `@stage(retry=N, retry_with={"ram_gb":"2x"})` |
+| Phase 2G 재시도 / fault tolerance | ✅ | `@stage(retry=N)` (`retry_with` 자원 증설은 0.4.1에서 제거) |
 | Phase 2H 실시간 모니터링 | ✅ | `BIOFLOW_STREAM_LOGS=1` 컨테이너 로그 stream |
 | Phase 3 Cookbook (8 recipe) | ✅ | download_taxon · pangenome · phylogeny · ani_matrix · gwas · cafe_evolution · amr_vf_catalogue · cog_enrichment |
 | LLM L1 용어 Q&A | ✅ | `bioflow llm explain` |

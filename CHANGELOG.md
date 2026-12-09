@@ -14,6 +14,65 @@ ship bug fixes only.  Breaking changes to the documented public API
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-09
+
+A patch release: bug fixes found by the nightly runs after 0.4.0.
+
+### Removed — `@stage(retry_with=...)` resource bumps ("2x RAM" retries)
+The Docker backend clamps every stage's cpu/RAM to the host (RAM to 90 % of
+it), so a stage that asked for more than the host has — every
+`retry_with={"ram_gb": "2x"}` user in the recipes on a typical machine — ran
+its "doubled" retries with the same limit as the attempt that failed.  The
+feature is removed: all 16 recipe uses are gone and retries run with the
+stage's declared resources (from a clean output directory, see below).
+`retry_with=` is still *accepted* so existing `@stage` code keeps working, but
+it is ignored with a `DeprecationWarning`; it will be dropped from the
+signature at the next major version.  Raise `cpu` / `ram_gb` on the stage
+instead.
+
+### Fixed — a failing tool in a data pipe no longer yields a "successful" stage
+Six stages pipe one tool into another inside `bash -c` without `pipefail`
+(`bwa mem | samtools sort` in atac_seq / chip_seq / germline_variants /
+joint_genotyping, `minimap2 | samtools sort` in metagenome_assembly,
+`bcftools view | bgzip` in joint_genotyping).  The stage's status was the last
+command's, so a producer that died part-way still left a truncated BAM/VCF
+recorded — and cached — as a success.  They now run under `set -o pipefail`,
+and a unit test fails on any new `bash -c` data pipe without it.
+
+### Fixed — every stage attempt starts from an empty output directory
+Retries, and a rerun after a failed run (same cache key, no completion
+marker), reused the output directory exactly as the failed attempt left it.
+Tools that resume from or refuse existing state then failed identically on
+every attempt: hifiasm reloaded its truncated `asm.*.bin`, and kb-python
+refuses to start when its `--tmp` directory exists — which an OOM kill leaves
+behind, so scrna_seq's `kb_count` "2x RAM" retries could never succeed.  The
+directory is now emptied before each attempt and the command re-rendered, so
+helper files a stage writes there are recreated.  Completed (cached) results
+are not touched.
+
+### Fixed — kb stages that fail no longer pass as successful
+kb-python 0.28.2 logs an exception and still exits 0 when `kb ref` or
+`kb count` fails, so the stage was recorded and cached as a success with no
+output.  Both now check that the file the next stage reads was written.
+
+### Fixed — a hifiasm failure is reported with hifiasm's own exit code
+`eukaryote_assembly`'s `assemble_hifiasm` stage ran `hifiasm` and the
+GFA→FASTA `awk` as two newline-separated commands, so the stage's exit status
+was awk's.  When hifiasm died without printing anything (nightly of
+2026-11-23, three attempts on the same runner), the only error left was
+`awk: asm.bp.p_ctg.gfa: No such file or directory`, and the real cause was
+lost.  The commands are now chained with `&&`, so a crash or OOM kill
+surfaces as hifiasm's exit code (e.g. 137) and awk no longer runs on a
+missing file.
+
+### Fixed — hifiasm retries no longer reload a failed attempt's files
+The stage retries up to twice in the same `out_dir`, but hifiasm by default
+*loads* the corrected reads / overlaps it saved there (`asm.ec.bin`,
+`asm.ovlp.*.bin`).  A first attempt that died part-way left truncated files
+that each retry read back, so all three attempts failed the same way (nightly
+of 2026-11-23 and 2026-11-28).  hifiasm now runs with `-i` (ignore saved
+files), so each attempt starts clean.
+
 ### Fixed — a transient registry error no longer fails a stage as "No such image"
 When a stage's image wasn't present locally, the Docker backend let
 `containers.run` pull it.  docker-py's `images.pull` discards the pull stream,

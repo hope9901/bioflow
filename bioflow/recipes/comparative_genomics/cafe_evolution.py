@@ -25,9 +25,9 @@ from bioflow.recipes import register
 @stage(
     image="quay.io/biocontainers/cafe:5.1.0--h5ca1c30_1",
     cpu=4, ram_gb=8,
-    # CAFE5 occasionally OOMs on very wide gene-family tables — give it
-    # a chance to retry with twice the memory.
-    retry=1, retry_with={"ram_gb": "2x"},
+    # CAFE5 occasionally fails on very wide gene-family tables — give it
+    # one clean retry.
+    retry=1,
 )
 def run_cafe5(
     tree: Path, count_table: Path, *,

@@ -45,8 +45,8 @@ inputs produce a clear error telling you what to pass.
     ```
 
 Recipes use **input-hash caching** automatically — a second run with the
-same inputs returns in seconds.  Stages that declare it **retry with
-bumped resources** on failure (e.g. SPAdes → 2× RAM on OOM).
+same inputs returns in seconds.  Stages that declare it are **retried
+from a clean output directory** on failure (e.g. SPAdes, `retry=2`).
 
 ## Reference databases
 
